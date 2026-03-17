@@ -1,0 +1,7 @@
+build/
+
+*.txt
+*.o
+uring_logger
+.vscode/
+
