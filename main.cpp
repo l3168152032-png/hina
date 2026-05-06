@@ -18,12 +18,12 @@
 // ============================================================
 class UringLogger {
 private:
-    static const size_t BUF_SIZE = 16 * 1024 * 1024; // 16MB
+    static const size_t BUF_SIZE = 16 * 1024 * 1024;
     struct io_uring ring_;
     int fd_;
     char *buf_a_, *buf_b_;
-    char *front_;            // 生产者写入
-    char *back_;             // IO 线程写出
+    char *front_;  // producer writes
+    char *back_;   // IO thread flushes
     size_t front_off_{0};
     size_t back_len_{0};
     std::mutex mtx_;
@@ -40,8 +40,7 @@ private:
                     std::this_thread::sleep_for(std::chrono::microseconds(50));
                     continue;
                 }
-                // offset=-1 使用并更新 fd 当前文件偏移量，不再覆盖文件开头
-                io_uring_prep_write(sqe, fd_, back_, back_len_, -1);
+                io_uring_prep_write(sqe, fd_, back_, back_len_, -1);  // -1 = use fd offset
                 int submitted = io_uring_submit(&ring_);
                 if (submitted < 0) {
                     std::cerr << "[UringLogger] io_uring_submit failed: " << -submitted << std::endl;
@@ -88,16 +87,15 @@ public:
 
     void log(const std::string& msg) {
         size_t len = msg.length();
-        if (len >= BUF_SIZE) return;  // 单条过大，丢弃
+        if (len >= BUF_SIZE) return;  // drop oversized message
 
         std::lock_guard<std::mutex> lock(mtx_);
 
         if (front_off_ + len >= BUF_SIZE) {
-            // 等待上一轮 IO 完成
+            // wait for previous IO, then swap buffers
             while (!io_done_.load(std::memory_order_relaxed)) {
                 std::this_thread::yield();
             }
-            // 原子交换前后台 buffer，生产者立即继续
             back_len_ = front_off_;
             std::swap(front_, back_);
             front_off_ = 0;
@@ -110,7 +108,7 @@ public:
     }
 
     ~UringLogger() {
-        // 刷出 front_ 中剩余数据
+        // flush remaining data in front_ buffer
         if (front_off_ > 0) {
             while (!io_done_.load(std::memory_order_relaxed)) {
                 std::this_thread::yield();
