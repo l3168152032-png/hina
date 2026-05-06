@@ -12,10 +12,8 @@
 #include <fstream>
 #include <iomanip>
 
-// ============================================================
 // UringLogger — 基于 io_uring 的高性能异步日志系统
 // 后台 IO 线程 + Double Buffering + 原子交换，生产者不阻塞
-// ============================================================
 class UringLogger {
 private:
     static const size_t BUF_SIZE = 16 * 1024 * 1024;
@@ -130,9 +128,7 @@ public:
     UringLogger& operator=(const UringLogger&) = delete;
 };
 
-// ============================================================
 // BufferedOfstream — 公平对比：与 UringLogger 同等 16MB 用户态缓冲
-// ============================================================
 class BufferedOfstream {
     static const size_t BUF_SIZE = 16 * 1024 * 1024;
     std::ofstream ofs_;
@@ -164,21 +160,16 @@ public:
     }
 };
 
-// ============================================================
 // Benchmark
-// ============================================================
 void run_multithreaded_benchmark() {
     const int num_threads = 10;
     const int lines_per_thread = 500000;
     const std::string log_msg = "2026-03-17 15:30:00 [INFO] Thread concurrency test message.\n";
     const double total_mb = (double)(log_msg.length()) * num_threads * lines_per_thread / (1024.0 * 1024.0);
 
-    std::cout << "\n======================================================" << std::endl;
     std::cout << "    UringLog CONCURRENCY Test (Multi-threaded)" << std::endl;
-    std::cout << "======================================================" << std::endl;
     std::cout << "Test Config: " << num_threads << " threads, " << std::fixed << std::setprecision(2) << total_mb << " MB" << std::endl;
     std::cout << "Both backends use 16MB user-space buffer for fair comparison." << std::endl;
-    std::cout << "------------------------------------------------------" << std::endl;
 
     // 1. BufferedOfstream — 同等 16MB 用户态缓冲
     auto start_std = std::chrono::high_resolution_clock::now();
@@ -218,9 +209,7 @@ void run_multithreaded_benchmark() {
     std::cout << "2. UringLogger (MT, io_uring async): " << uring_diff.count() << " s" << std::endl;
 
     double speedup = ((std_diff.count() - uring_diff.count()) / std_diff.count()) * 100.0;
-    std::cout << "------------------------------------------------------" << std::endl;
     std::cout << "CONCURRENCY SPEEDUP: " << (speedup > 0 ? "+" : "") << std::fixed << std::setprecision(1) << speedup << "%" << std::endl;
-    std::cout << "======================================================" << std::endl;
 }
 
 int main() {
